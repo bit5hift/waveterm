@@ -39,6 +39,25 @@ export type WebGetOpts = {
     inner?: boolean;
 };
 
+export async function webEval(wc: WebContents, expr: string): Promise<string> {
+    if (!wc || !expr) {
+        throw new Error("webcontents and expr are required");
+    }
+    let result: any;
+    try {
+        result = await wc.executeJavaScript(expr);
+    } catch (e) {
+        throw new Error(`eval error: ${e?.message ?? String(e)}`);
+    }
+    if (result === null || result === undefined) {
+        return String(result);
+    }
+    if (typeof result === "object") {
+        return JSON.stringify(result);
+    }
+    return String(result);
+}
+
 export async function webGetSelector(wc: WebContents, selector: string, opts?: WebGetOpts): Promise<string[]> {
     if (!wc || !selector) {
         return null;
