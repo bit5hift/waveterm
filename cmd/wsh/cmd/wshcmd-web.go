@@ -341,11 +341,14 @@ func webScreenshotRun(cmd *cobra.Command, args []string) error {
 	if blockInfo.Block.Meta.GetString(waveobj.MetaKey_View, "") != "web" {
 		return fmt.Errorf("block %s is not a web block", fullORef.OID)
 	}
-	data := wshrpc.CommandCaptureBlockScreenshotData{
-		BlockId: fullORef.OID,
+	data := wshrpc.CommandWebEvalData{
+		WorkspaceId: blockInfo.WorkspaceId,
+		BlockId:     fullORef.OID,
+		TabId:       blockInfo.TabId,
+		Expr:        "__screenshot__",
 	}
-	screenshotB64, err := wshclient.CaptureBlockScreenshotCommand(RpcClient, data, &wshrpc.RpcOpts{
-		Route:   wshutil.MakeTabRouteId(blockInfo.TabId),
+	screenshotB64, err := wshclient.WebScreenshotCommand(RpcClient, data, &wshrpc.RpcOpts{
+		Route:   wshutil.ElectronRoute,
 		Timeout: 10000,
 	})
 	if err != nil {

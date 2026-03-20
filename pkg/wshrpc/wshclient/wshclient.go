@@ -1015,6 +1015,12 @@ func WebEvalCommand(w *wshutil.WshRpc, data wshrpc.CommandWebEvalData, opts *wsh
 	return resp, err
 }
 
+// command "webscreenshot", wshserver.WebScreenshotCommand
+func WebScreenshotCommand(w *wshutil.WshRpc, data wshrpc.CommandWebEvalData, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "webscreenshot", data, opts)
+	return resp, err
+}
+
 // command "webselector", wshserver.WebSelectorCommand
 func WebSelectorCommand(w *wshutil.WshRpc, data wshrpc.CommandWebSelectorData, opts *wshrpc.RpcOpts) ([]string, error) {
 	resp, err := sendRpcRequestCallHelper[[]string](w, "webselector", data, opts)
