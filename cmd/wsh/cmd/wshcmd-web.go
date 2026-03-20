@@ -287,6 +287,9 @@ func webWaitforRun(cmd *cobra.Command, args []string) error {
 	} else if strings.HasPrefix(condition, "url:") {
 		url := escapeJsString(condition[len("url:"):])
 		jsCondition = fmt.Sprintf(`window.location.href.includes("%s")`, url)
+	} else if strings.HasPrefix(condition, "selector:") {
+		sel := escapeJsString(condition[len("selector:"):])
+		jsCondition = fmt.Sprintf(`document.querySelector("%s") !== null`, sel)
 	} else {
 		sel := escapeJsString(condition)
 		jsCondition = fmt.Sprintf(`document.querySelector("%s") !== null`, sel)

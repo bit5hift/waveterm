@@ -382,11 +382,6 @@ func agentListRun(cmd *cobra.Command, args []string) (rtnErr error) {
 		sendActivity("agent-list", rtnErr == nil)
 	}()
 
-	workspaces, err := wshclient.WorkspaceListCommand(RpcClient, &wshrpc.RpcOpts{Timeout: 5000})
-	if err != nil {
-		return fmt.Errorf("listing workspaces: %w", err)
-	}
-
 	type agentListEntry struct {
 		BlockId     string `json:"blockid"`
 		WorkspaceId string `json:"workspaceid"`
@@ -394,22 +389,19 @@ func agentListRun(cmd *cobra.Command, args []string) (rtnErr error) {
 		View        string `json:"view"`
 	}
 
-	entries := make([]agentListEntry, 0)
-	for _, ws := range workspaces {
-		req := wshrpc.BlocksListRequest{WorkspaceId: ws.WorkspaceData.OID}
-		blocks, err := wshclient.BlocksListCommand(RpcClient, req, &wshrpc.RpcOpts{Timeout: 5000})
-		if err != nil {
-			WriteStderr("warning: couldn't list blocks for workspace %s: %v\n", ws.WorkspaceData.OID, err)
-			continue
-		}
-		for _, b := range blocks {
-			entries = append(entries, agentListEntry{
-				BlockId:     b.BlockId,
-				WorkspaceId: b.WorkspaceId,
-				TabId:       b.TabId,
-				View:        b.Meta.GetString(waveobj.MetaKey_View, ""),
-			})
-		}
+	blocks, err := wshclient.BlocksListCommand(RpcClient, wshrpc.BlocksListRequest{}, &wshrpc.RpcOpts{Timeout: 5000})
+	if err != nil {
+		return fmt.Errorf("listing blocks: %w", err)
+	}
+
+	entries := make([]agentListEntry, 0, len(blocks))
+	for _, b := range blocks {
+		entries = append(entries, agentListEntry{
+			BlockId:     b.BlockId,
+			WorkspaceId: b.WorkspaceId,
+			TabId:       b.TabId,
+			View:        b.Meta.GetString(waveobj.MetaKey_View, ""),
+		})
 	}
 
 	if agentListJson_bool {
