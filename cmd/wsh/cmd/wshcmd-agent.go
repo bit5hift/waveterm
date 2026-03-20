@@ -394,7 +394,7 @@ func agentListRun(cmd *cobra.Command, args []string) (rtnErr error) {
 		View        string `json:"view"`
 	}
 
-	var entries []agentListEntry
+	entries := make([]agentListEntry, 0)
 	for _, ws := range workspaces {
 		req := wshrpc.BlocksListRequest{WorkspaceId: ws.WorkspaceData.OID}
 		blocks, err := wshclient.BlocksListCommand(RpcClient, req, &wshrpc.RpcOpts{Timeout: 5000})

@@ -293,7 +293,7 @@ func webWaitforRun(cmd *cobra.Command, args []string) error {
 	}
 
 	js := fmt.Sprintf(
-		`(()=>new Promise((resolve,reject)=>{const start=Date.now();const check=()=>{if(%s){resolve("found")}else if(Date.now()-start>%d){reject(new Error("timeout waiting for: %s"))}else{setTimeout(check,200)}};check()}))()`,
+		`new Promise(function(resolve,reject){var start=Date.now();function check(){try{if(%s){return resolve("found")}if(Date.now()-start>%d){return reject(new Error("timeout waiting for: %s"))}setTimeout(check,200)}catch(e){reject(e)}};check()})`,
 		jsCondition, timeoutMs, rawCondition,
 	)
 
@@ -349,7 +349,7 @@ func webScreenshotRun(cmd *cobra.Command, args []string) error {
 	}
 	screenshotB64, err := wshclient.WebScreenshotCommand(RpcClient, data, &wshrpc.RpcOpts{
 		Route:   wshutil.ElectronRoute,
-		Timeout: 10000,
+		Timeout: 30000,
 	})
 	if err != nil {
 		return fmt.Errorf("capturing screenshot: %w", err)
