@@ -4,8 +4,11 @@
 package cmd
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
@@ -48,12 +51,56 @@ var webSnapshotCmd = &cobra.Command{
 	RunE:  webSnapshotRun,
 }
 
+var webClickCmd = &cobra.Command{
+	Use:   "click <selector>",
+	Short: "click an element in a web block",
+	Args:  cobra.ExactArgs(1),
+	RunE:  webClickRun,
+}
+
+var webFillCmd = &cobra.Command{
+	Use:   "fill <selector> <value>",
+	Short: "fill an input element in a web block",
+	Args:  cobra.ExactArgs(2),
+	RunE:  webFillRun,
+}
+
+var webNavigateCmd = &cobra.Command{
+	Use:   "navigate <url>",
+	Short: "navigate a web block to a url",
+	Args:  cobra.ExactArgs(1),
+	RunE:  webNavigateRun,
+}
+
+var webWaitforCmd = &cobra.Command{
+	Use:   "waitfor <condition>",
+	Short: "wait for a condition in a web block (selector, text:xxx, url:xxx)",
+	Args:  cobra.ExactArgs(1),
+	RunE:  webWaitforRun,
+}
+
+var webScrollCmd = &cobra.Command{
+	Use:   "scroll <down|up|top|bottom|selector>",
+	Short: "scroll in a web block",
+	Args:  cobra.ExactArgs(1),
+	RunE:  webScrollRun,
+}
+
+var webScreenshotCmd = &cobra.Command{
+	Use:   "screenshot",
+	Short: "capture a screenshot of a web block",
+	Args:  cobra.NoArgs,
+	RunE:  webScreenshotRun,
+}
+
 var webGetInner bool
 var webGetAll bool
 var webGetJson bool
 var webOpenMagnified bool
 var webOpenReplaceBlock string
 var webSnapshotHtml bool
+var webWaitforTimeout int
+var webScreenshotOutput string
 
 func init() {
 	webOpenCmd.Flags().BoolVarP(&webOpenMagnified, "magnified", "m", false, "open view in magnified mode")
@@ -66,7 +113,57 @@ func init() {
 	webSnapshotCmd.Flags().BoolVarP(&webSnapshotHtml, "html", "", false, "get full outer html instead of text content")
 	webCmd.AddCommand(webEvalCmd)
 	webCmd.AddCommand(webSnapshotCmd)
+	webCmd.AddCommand(webClickCmd)
+	webCmd.AddCommand(webFillCmd)
+	webCmd.AddCommand(webNavigateCmd)
+	webWaitforCmd.Flags().IntVar(&webWaitforTimeout, "timeout", 10000, "timeout in milliseconds")
+	webCmd.AddCommand(webWaitforCmd)
+	webCmd.AddCommand(webScrollCmd)
+	webScreenshotCmd.Flags().StringVarP(&webScreenshotOutput, "output", "o", "", "output file path (default: stdout as base64)")
+	webCmd.AddCommand(webScreenshotCmd)
 	rootCmd.AddCommand(webCmd)
+}
+
+// escapeJsString escapes a string for safe embedding inside a JS double-quoted string literal.
+func escapeJsString(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "\"", "\\\"")
+	s = strings.ReplaceAll(s, "\n", "\\n")
+	s = strings.ReplaceAll(s, "\r", "\\r")
+	s = strings.ReplaceAll(s, "\t", "\\t")
+	return s
+}
+
+// webEvalExec resolves the current block, validates it is a web block, and executes jsExpr via WebEvalCommand.
+func webEvalExec(jsExpr string, timeout int64) (string, error) {
+	fullORef, err := resolveBlockArg()
+	if err != nil {
+		return "", fmt.Errorf("resolving blockid: %w", err)
+	}
+	blockInfo, err := wshclient.BlockInfoCommand(RpcClient, fullORef.OID, nil)
+	if err != nil {
+		return "", fmt.Errorf("getting block info: %w", err)
+	}
+	if blockInfo.Block.Meta.GetString(waveobj.MetaKey_View, "") != "web" {
+		return "", fmt.Errorf("block %s is not a web block", fullORef.OID)
+	}
+	if timeout <= 0 {
+		timeout = 5000
+	}
+	data := wshrpc.CommandWebEvalData{
+		WorkspaceId: blockInfo.WorkspaceId,
+		BlockId:     fullORef.OID,
+		TabId:       blockInfo.TabId,
+		Expr:        jsExpr,
+	}
+	output, err := wshclient.WebEvalCommand(RpcClient, data, &wshrpc.RpcOpts{
+		Route:   wshutil.ElectronRoute,
+		Timeout: timeout,
+	})
+	if err != nil {
+		return "", err
+	}
+	return output, nil
 }
 
 func webGetRun(cmd *cobra.Command, args []string) error {
@@ -113,27 +210,7 @@ func webGetRun(cmd *cobra.Command, args []string) error {
 }
 
 func webEvalRun(cmd *cobra.Command, args []string) error {
-	fullORef, err := resolveBlockArg()
-	if err != nil {
-		return fmt.Errorf("resolving blockid: %w", err)
-	}
-	blockInfo, err := wshclient.BlockInfoCommand(RpcClient, fullORef.OID, nil)
-	if err != nil {
-		return fmt.Errorf("getting block info: %w", err)
-	}
-	if blockInfo.Block.Meta.GetString(waveobj.MetaKey_View, "") != "web" {
-		return fmt.Errorf("block %s is not a web block", fullORef.OID)
-	}
-	data := wshrpc.CommandWebEvalData{
-		WorkspaceId: blockInfo.WorkspaceId,
-		BlockId:     fullORef.OID,
-		TabId:       blockInfo.TabId,
-		Expr:        args[0],
-	}
-	output, err := wshclient.WebEvalCommand(RpcClient, data, &wshrpc.RpcOpts{
-		Route:   wshutil.ElectronRoute,
-		Timeout: 5000,
-	})
+	output, err := webEvalExec(args[0], 5000)
 	if err != nil {
 		return err
 	}
@@ -142,6 +219,117 @@ func webEvalRun(cmd *cobra.Command, args []string) error {
 }
 
 func webSnapshotRun(cmd *cobra.Command, args []string) error {
+	expr := "document.body.innerText"
+	if webSnapshotHtml {
+		expr = "document.documentElement.outerHTML"
+	}
+	output, err := webEvalExec(expr, 5000)
+	if err != nil {
+		return err
+	}
+	WriteStdout("%s\n", output)
+	return nil
+}
+
+func webClickRun(cmd *cobra.Command, args []string) error {
+	sel := escapeJsString(args[0])
+	js := fmt.Sprintf(
+		`(()=>{const el=document.querySelector("%s"); if(!el) throw new Error("element not found: %s"); el.click(); return "clicked";})()`,
+		sel, sel,
+	)
+	output, err := webEvalExec(js, 5000)
+	if err != nil {
+		return err
+	}
+	WriteStdout("%s\n", output)
+	return nil
+}
+
+func webFillRun(cmd *cobra.Command, args []string) error {
+	sel := escapeJsString(args[0])
+	val := escapeJsString(args[1])
+	js := fmt.Sprintf(
+		`(()=>{const el=document.querySelector("%s"); if(!el) throw new Error("element not found: %s"); el.focus(); el.value="%s"; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); return "filled";})()`,
+		sel, sel, val,
+	)
+	output, err := webEvalExec(js, 5000)
+	if err != nil {
+		return err
+	}
+	WriteStdout("%s\n", output)
+	return nil
+}
+
+func webNavigateRun(cmd *cobra.Command, args []string) error {
+	url := escapeJsString(args[0])
+	js := fmt.Sprintf(`window.location.href="%s"; "navigating"`, url)
+	output, err := webEvalExec(js, 5000)
+	if err != nil {
+		return err
+	}
+	WriteStdout("%s\n", output)
+	return nil
+}
+
+func webWaitforRun(cmd *cobra.Command, args []string) error {
+	condition := args[0]
+	timeoutMs := int64(webWaitforTimeout)
+	if timeoutMs <= 0 {
+		timeoutMs = 10000
+	}
+
+	var jsCondition string
+	rawCondition := escapeJsString(condition)
+
+	if strings.HasPrefix(condition, "text:") {
+		text := escapeJsString(condition[len("text:"):])
+		jsCondition = fmt.Sprintf(`document.body.innerText.includes("%s")`, text)
+	} else if strings.HasPrefix(condition, "url:") {
+		url := escapeJsString(condition[len("url:"):])
+		jsCondition = fmt.Sprintf(`window.location.href.includes("%s")`, url)
+	} else {
+		sel := escapeJsString(condition)
+		jsCondition = fmt.Sprintf(`document.querySelector("%s") !== null`, sel)
+	}
+
+	js := fmt.Sprintf(
+		`(()=>new Promise((resolve,reject)=>{const start=Date.now();const check=()=>{if(%s){resolve("found")}else if(Date.now()-start>%d){reject(new Error("timeout waiting for: %s"))}else{setTimeout(check,200)}};check()}))()`,
+		jsCondition, timeoutMs, rawCondition,
+	)
+
+	output, err := webEvalExec(js, timeoutMs+2000)
+	if err != nil {
+		return err
+	}
+	WriteStdout("%s\n", output)
+	return nil
+}
+
+func webScrollRun(cmd *cobra.Command, args []string) error {
+	arg := args[0]
+	var js string
+	switch arg {
+	case "down":
+		js = `window.scrollBy(0, window.innerHeight); "scrolled down"`
+	case "up":
+		js = `window.scrollBy(0, -window.innerHeight); "scrolled up"`
+	case "top":
+		js = `window.scrollTo(0, 0); "scrolled to top"`
+	case "bottom":
+		js = `window.scrollTo(0, document.body.scrollHeight); "scrolled to bottom"`
+	default:
+		sel := escapeJsString(arg)
+		js = fmt.Sprintf(`document.querySelector("%s")?.scrollIntoView({behavior:'smooth'}); "scrolled to element"`, sel)
+	}
+	output, err := webEvalExec(js, 5000)
+	if err != nil {
+		return err
+	}
+	WriteStdout("%s\n", output)
+	return nil
+}
+
+func webScreenshotRun(cmd *cobra.Command, args []string) error {
 	fullORef, err := resolveBlockArg()
 	if err != nil {
 		return fmt.Errorf("resolving blockid: %w", err)
@@ -153,24 +341,28 @@ func webSnapshotRun(cmd *cobra.Command, args []string) error {
 	if blockInfo.Block.Meta.GetString(waveobj.MetaKey_View, "") != "web" {
 		return fmt.Errorf("block %s is not a web block", fullORef.OID)
 	}
-	expr := "document.body.innerText"
-	if webSnapshotHtml {
-		expr = "document.documentElement.outerHTML"
+	data := wshrpc.CommandCaptureBlockScreenshotData{
+		BlockId: fullORef.OID,
 	}
-	data := wshrpc.CommandWebEvalData{
-		WorkspaceId: blockInfo.WorkspaceId,
-		BlockId:     fullORef.OID,
-		TabId:       blockInfo.TabId,
-		Expr:        expr,
-	}
-	output, err := wshclient.WebEvalCommand(RpcClient, data, &wshrpc.RpcOpts{
-		Route:   wshutil.ElectronRoute,
-		Timeout: 5000,
+	screenshotB64, err := wshclient.CaptureBlockScreenshotCommand(RpcClient, data, &wshrpc.RpcOpts{
+		Route:   wshutil.MakeTabRouteId(blockInfo.TabId),
+		Timeout: 10000,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("capturing screenshot: %w", err)
 	}
-	WriteStdout("%s\n", output)
+	if webScreenshotOutput != "" {
+		imgBytes, err := base64.StdEncoding.DecodeString(screenshotB64)
+		if err != nil {
+			return fmt.Errorf("decoding screenshot: %w", err)
+		}
+		if err := os.WriteFile(webScreenshotOutput, imgBytes, 0644); err != nil {
+			return fmt.Errorf("writing screenshot to %s: %w", webScreenshotOutput, err)
+		}
+		WriteStdout("screenshot saved to %s\n", webScreenshotOutput)
+	} else {
+		WriteStdout("%s\n", screenshotB64)
+	}
 	return nil
 }
 

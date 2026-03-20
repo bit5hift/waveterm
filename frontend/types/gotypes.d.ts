@@ -723,6 +723,15 @@ declare global {
         streammeta: StreamMeta;
     };
 
+    // wshrpc.CommandWebEvalData
+    type CommandWebEvalData = {
+        workspaceid: string;
+        blockid: string;
+        tabid: string;
+        expr: string;
+        timeout?: number;
+    };
+
     // wshrpc.CommandWebSelectorData
     type CommandWebSelectorData = {
         workspaceid: string;
