@@ -668,6 +668,12 @@ declare global {
         lastupdated: number;
     };
 
+    // wshrpc.CommandTermWriteInputData
+    type CommandTermWriteInputData = {
+        blockid: string;
+        input: string;
+    };
+
     // wshrpc.CommandVarData
     type CommandVarData = {
         key: string;

@@ -174,6 +174,7 @@ type WshRpcInterface interface {
 
 	// terminal
 	TermGetScrollbackLinesCommand(ctx context.Context, data CommandTermGetScrollbackLinesData) (*CommandTermGetScrollbackLinesRtnData, error)
+	TermWriteInputCommand(ctx context.Context, data CommandTermWriteInputData) error
 
 	// file
 	WshRpcFileInterface
@@ -714,6 +715,11 @@ type CommandTermGetScrollbackLinesRtnData struct {
 	LineStart   int      `json:"linestart"`
 	Lines       []string `json:"lines"`
 	LastUpdated int64    `json:"lastupdated"`
+}
+
+type CommandTermWriteInputData struct {
+	BlockId string `json:"blockid"`
+	Input   string `json:"input"`
 }
 
 type CommandTermUpdateAttachedJobData struct {

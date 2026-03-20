@@ -1578,3 +1578,10 @@ func (ws *WshServer) JobControllerDetachJobCommand(ctx context.Context, jobId st
 func (ws *WshServer) BlockJobStatusCommand(ctx context.Context, blockId string) (*wshrpc.BlockJobStatusData, error) {
 	return jobcontroller.GetBlockJobStatus(ctx, blockId)
 }
+
+func (ws *WshServer) TermWriteInputCommand(ctx context.Context, data wshrpc.CommandTermWriteInputData) error {
+	inputUnion := &blockcontroller.BlockInputUnion{
+		InputData: []byte(data.Input),
+	}
+	return blockcontroller.SendInput(data.BlockId, inputUnion)
+}

@@ -924,6 +924,12 @@ export class RpcApiType {
         return client.wshRpcCall("termgetscrollbacklines", data, opts);
     }
 
+    // command "termwriteinput" [call]
+    TermWriteInputCommand(client: WshClient, data: CommandTermWriteInputData, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "termwriteinput", data, opts);
+        return client.wshRpcCall("termwriteinput", data, opts);
+    }
+
     // command "test" [call]
     TestCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "test", data, opts);
